@@ -1,0 +1,332 @@
+<!-- test --><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BEEP Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, race morning: quick to read, a bit of swagger
+IDEA a race bib pinned over the timing-mat line: every mat is a beep
+PICTURE the course as one long strip of mats (or the real street map), every followed runner moving along it
+COLOUR bib white, ink, mat orange accent, track blue support, one colour per runner
+TYPE Archivo condensed heavy for bibs and figures + Archivo for text
+LAYOUT search, following board + beep feed, selected runner's bib card and course, splits beside pace */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0e12);--ink:light-dark(#111216,#f2f2ee);--mute:light-dark(#5d6068,#a3a6ad);--line:light-dark(#e3e3df,#262a31);--soft:light-dark(#f4f4f1,#151820);--mat:#ff5a1f;--blue:light-dark(#2346ff,#6f86ff);--bib:light-dark(#ffffff,#f6f5f0);--bibink:#111216}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.num{font-stretch:68%;font-weight:850;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+h2{font-size:22px;line-height:1.2;margin:0 0 12px;font-weight:800}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--ink);color:var(--bg)}
+.top .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px 28px;align-items:center}
+.logo{display:flex;align-items:center;gap:10px;font-stretch:62%;font-weight:900;font-size:44px;line-height:1;letter-spacing:-.02em}
+.logo i{display:block;width:14px;height:44px;background:repeating-linear-gradient(var(--mat) 0 6px,transparent 6px 9px)}
+.logo small{display:block;font-size:13px;font-weight:500;font-stretch:100%;letter-spacing:0;opacity:.7;margin-top:4px}
+form.find{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.6fr) minmax(0,1fr) auto;gap:8px}
+.find input{height:48px;border-radius:10px;border:1px solid color-mix(in srgb,var(--bg) 30%,transparent);background:color-mix(in srgb,var(--bg) 10%,transparent);color:var(--bg);padding:0 14px;font-size:16px}
+.find input::placeholder{color:color-mix(in srgb,var(--bg) 55%,transparent)}
+.find button{height:48px;border:0;border-radius:10px;background:var(--mat);color:#fff;font-weight:800;padding:0 22px}
+.msg{grid-column:1/-1;font-size:14px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--mat) 22%,transparent);display:none}
+.msg.on{display:block}
+@media(max-width:760px){.top .wrap{grid-template-columns:minmax(0,1fr)}form.find{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.find .w,.find button{grid-column:1/-1}}
+</style>
+<header class="band top">
+<div class="wrap">
+<div class="logo"><i></i><div>BEEP<small>Every mat, one app · live</small></div></div>
+<form class="find" id="find" autocomplete="off">
+<input class="w" id="qName" placeholder="Runner name or bib" aria-label="Runner name">
+<input id="qBib" placeholder="Bib (optional)" aria-label="Bib number" inputmode="numeric">
+<input id="qRace" placeholder="Race, e.g. Valencia" aria-label="Race">
+<button type="submit">Follow</button>
+</form>
+<div class="msg" id="msg" role="status"></div>
+</div>
+</header>
+<style>
+.board{border-bottom:1px solid var(--line)}
+.bgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+.rg{margin-bottom:14px}
+.rg h3{font-size:14px;font-weight:700;color:var(--mute);margin:0 0 6px;display:flex;justify-content:space-between;gap:10px}
+.fr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto 44px;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 12px;margin-bottom:6px}
+.fr[aria-current=true]{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--c)}
+.fr .who{display:flex;align-items:center;gap:10px}
+.fr .who i{flex:none;width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-weight:800;font-size:12px;display:grid;place-items:center}
+.fr .who b{display:block;line-height:1.2}
+.fr .who span{font-size:13px;color:var(--mute)}
+.pr{height:8px;background:var(--soft);border-radius:99px;overflow:hidden}
+.pr i{display:block;height:100%;background:var(--c);border-radius:99px}
+.fr .lm{font-size:13px;color:var(--mute);display:block;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .pf{text-align:right;font-size:13px;color:var(--mute)}
+.fr .pf b{display:block;font-size:22px;color:var(--ink);line-height:1.1}
+.x{width:44px;height:44px;border:0;background:none;border-radius:10px;font-size:22px;color:var(--mute)}
+.x:hover{background:var(--soft)}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.feed li i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.feed li.new{animation:flash 1.4s ease-out}
+@keyframes flash{0%{background:color-mix(in srgb,var(--mat) 30%,transparent)}100%{background:transparent}}
+.feed small{color:var(--mute);font-size:13px}
+.empty{color:var(--mute);font-size:15px}
+@media(max-width:860px){.bgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.fr{grid-template-columns:minmax(0,1fr) auto 44px}.fr .pg{grid-column:1/-1;order:3}}
+</style>
+<section class="band board">
+<div class="wrap bgrid">
+<div><h2>Following</h2><div id="fol"></div></div>
+<div><h2>Latest beeps</h2><ul class="feed" id="feed"></ul></div>
+</div>
+</section>
+<style>
+.hero{border-bottom:1px solid var(--line)}
+.head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px 28px;align-items:center}
+.bib{position:relative;background:var(--bib);color:var(--bibink);border:2px solid #111216;border-radius:6px;padding:10px 18px 8px;text-align:center;box-shadow:0 1px 0 #111216;min-width:150px}
+.bib::before,.bib::after{content:"";position:absolute;top:8px;width:9px;height:9px;border-radius:50%;border:2px solid #111216;background:var(--bg)}
+.bib::before{left:8px}.bib::after{right:8px}
+.bib .r{font-size:12px;font-weight:700;color:var(--mat)}
+.bib .n{font-size:64px;line-height:1}
+.bib.beep{animation:beep .9s ease-out}
+@keyframes beep{0%{box-shadow:0 0 0 0 var(--mat)}100%{box-shadow:0 0 0 22px transparent}}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;font-stretch:80%;font-weight:850;text-wrap:balance}
+.sub{color:var(--mute);margin:4px 0 0}
+.live{display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:8px 14px;border-radius:99px;background:var(--soft);white-space:nowrap}
+.live i{width:10px;height:10px;border-radius:50%;background:var(--mat);animation:pulse 1.4s infinite}
+.live.done i{background:#2bd46b;animation:none}
+.live.wait i{background:var(--mute);animation:none}
+@keyframes pulse{50%{opacity:.25}}
+.vt{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px;font-size:13px;color:var(--mute)}
+.fig{position:relative;height:180px;margin-top:14px}
+.fig.map{height:min(560px,80vw);min-height:340px;background:#e8e4dc;border-radius:12px;overflow:hidden}
+.leaflet-tooltip.rt{font:800 12px Archivo,sans-serif;padding:1px 5px;border:0;box-shadow:none;background:#fff;color:#111216}
+.leaflet-tooltip.rt::before{display:none}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig.map svg{overflow:hidden}
+svg text{font:600 13px Archivo,sans-serif;fill:var(--mute)}
+svg text.rl{font-weight:800;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.fig.map text.ml,.fig.map text.rl{fill:#111216;font-weight:800;paint-order:stroke;stroke:#fff;stroke-width:4px}
+.osm{font-size:12px;color:var(--mute);text-align:right;margin-top:4px;display:none}
+.osm.on{display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:18px}
+.stats div{background:var(--bg);padding:14px 16px}
+.stats span{display:block;font-size:13px;color:var(--mute)}
+.stats .num{font-size:clamp(30px,4vw,42px);line-height:1.1}
+.stats .big .num{color:var(--mat)}
+.demo{font-size:13px;color:var(--mute);margin-top:12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.seg button{border:0;background:none;padding:0 12px;min-height:36px;font-size:13px;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:disabled{opacity:.4;cursor:default}
+@media(max-width:600px){.head{grid-template-columns:minmax(0,1fr) auto}.head .t{grid-column:1/-1;order:-1}.bib .n{font-size:48px}.fig{height:170px}}
+</style>
+<section class="band hero" id="hero">
+<div class="wrap">
+<div class="head">
+<div class="bib" id="bib"><div class="r" id="bibRace"></div><div class="n num" id="bibNo"></div></div>
+<div class="t"><h1 id="name"></h1><p class="sub" id="race"></p></div>
+<div class="live" id="live"><i></i><span id="liveTxt"></span></div>
+</div>
+<div class="vt"><span class="seg" id="view"><button data-v="mats" aria-pressed="false">Mats</button><button data-v="map" aria-pressed="true">Map</button></span><span id="vtNote"></span></div>
+<div class="fig" id="course" aria-label="Course progress"><svg id="cs" role="img"></svg><div id="lmap" style="position:absolute;inset:0;display:none;border-radius:12px"></div></div>
+<div class="osm" id="osm">Map © OpenStreetMap contributors</div>
+<div class="stats" id="stats"></div>
+<div class="demo"><span id="upd">Connecting to live timing…</span><span class="seg"><button id="sound" aria-pressed="false">Beep sound</button></span><span class="seg"><button id="refresh">Refresh now</button></span></div>
+</div>
+</section>
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--mute);font-weight:600;text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+tr.next td{color:var(--mute)}
+tr.just td{background:color-mix(in srgb,var(--mat) 12%,transparent)}
+.d.f{color:#1a9d50}.d.s{color:var(--mat)}
+.rows{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:5.2em minmax(0,1fr) 4.4em;gap:10px;align-items:center;font-size:14px}
+.bar{height:22px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.row.last .bar i{background:var(--mat)}
+.row b{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band">
+<div class="wrap two">
+<div><h2 id="splitH">Mats crossed</h2><div style="overflow-x:auto"><table><thead><tr><th>Mat</th><th>Time</th><th>Split</th><th>Pace</th></tr></thead><tbody id="splits"></tbody></table></div></div>
+<div><h2>Pace by section</h2><div class="rows" id="pace"></div><p class="note" id="paceNote"></p></div>
+</div>
+</section>
+<footer class="band"><div class="wrap">BEEP by Good Good Running · prototype</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(s,h)=>{if(s==null||!isFinite(s))return'–';s=Math.round(s);const H=Math.floor(s/3600),M=Math.floor(s%3600/60),S=s%60;return(H||h?H+':'+String(M).padStart(2,'0'):M)+':'+String(S).padStart(2,'0')};
+const pace=spk=>fmt(spk)+'/km';
+const initials=n=>String(n).split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase();
+const title=n=>String(n).toLowerCase().replace(/(^|[\s'-])\p{L}/gu,c=>c.toUpperCase());
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const COLORS=['#ff5a1f','#2346ff','#0a9d58','#b0379a','#c98a00','#0b8fa8'];
+function say(t,html){const m=$('msg');if(html)m.innerHTML=t;else m.textContent=t;m.classList.toggle('on',!!t)}
+/* ---------- TRACX connector (Valencia and ~1,700 other events) ---------- */
+const TX='https://api.tracx.events/v1/web';
+const tx=async p=>{const r=await fetch(TX+p,{headers:{Accept:'application/json'}});if(!r.ok)throw new Error('TRACX '+r.status);return r.json()};
+const raceCache={};
+async function txRace(eid,rid){if(!raceCache[rid])raceCache[rid]=await tx(`/events/${eid}/races/${rid}?include=rankings,route,event`);return raceCache[rid]}
+function kmOf(name,full){const m=String(name).match(/([\d.]+)/);return /finish|meta|arriv/i.test(name)||!m?full:+m[1]}
+function routeOf(race){const c=race.route?.features?.find(f=>f.geometry?.type==='LineString')?.geometry?.coordinates;if(!c||c.length<2)return null;
+const pts=c.map(([lo,la])=>[la,lo]);const cum=[0];for(let i=1;i<pts.length;i++){const[a,b]=pts[i-1],[c2,d]=pts[i];const x=(d-b)*Math.PI/180*Math.cos((a+c2)/2*Math.PI/180),y=(c2-a)*Math.PI/180;cum.push(cum[i-1]+6371*Math.hypot(x,y))}return{pts,cum}}
+async function txLoad(f){
+const race=await txRace(f.eid,f.rid);
+const p=await tx(`/events/${f.eid}/participants/${f.pid}?include=splits,last_passing`);
+const full=(p.race_distance||race.distance)/1000;
+const mats=(p.splits||[]).map(s=>({km:kmOf(s.split_name,full),name:/finish/i.test(s.split_name)?'Finish':Math.abs(kmOf(s.split_name,full)-full/2)<.1?'Half':s.split_name.replace(/^km\s*/i,'')+' km',t:s.passing>0?s.passing/1000:null})).sort((a,b)=>a.km-b.km);
+const start=Date.parse(p.start||race.start);
+return{id:'tx-'+f.pid,src:f,name:title(p.full_name||`${p.first_name} ${p.last_name}`),bib:String(p.start_number||''),race:race.event?.name?`${race.event.name}`:race.name,raceKey:'tx-'+f.rid,short:String(race.name).split(' ')[0].toUpperCase().slice(0,12),km:full,mats,start,raceStart:Date.parse(race.start),pstate:p.state,route:routeOf(race),position:p.positions?.overall||null,color:f.color}}
+async function txFind(q,bib,raceQ){
+const ev=await tx(`/events?search=${encodeURIComponent(raceQ)}&itemsPerPage=10&include=races`);
+const now=Date.now();const events=(ev.items||[]).sort((a,b)=>Math.abs(Date.parse(a.date_from)-now)-Math.abs(Date.parse(b.date_from)-now)).slice(0,3);
+const hits=[];const term=bib||q;
+for(const e of events)for(const r of e.races||[]){const rr=await txRace(e.id,r.id);for(const k of rr.rankings||[]){const x=await tx(`/events/${e.id}/rankings/${k.id}/results?itemsPerPage=10&search=${encodeURIComponent(term)}`);for(const i of x.items||[]){if(bib&&String(i.start_number)!==String(bib))continue;if(q&&!bib&&!i.full_name.toLowerCase().includes(q.toLowerCase())&&String(i.start_number)!==q)continue;if(!hits.some(h=>h.pid===i.participant?.id))hits.push({eid:e.id,rid:r.id,pid:i.participant?.id,name:title(i.full_name),bib:i.start_number,race:`${e.name} · ${r.name}`})}}if(hits.length)break}
+return hits}
+/* ---------- state ---------- */
+let follows=store.get('beepFollows',null);
+if(!follows)follows=[{eid:2181,rid:6454,pid:78062370,color:COLORS[0]}];
+let runners=[],cur=null,view='map',soundOn=false,lastFetch=0;const seen={};
+const save=()=>store.set('beepFollows',follows.map(({eid,rid,pid,color})=>({eid,rid,pid,color})));
+function state(r){
+const now=Date.now(),e=(now-r.start)/1000;
+if(r.pstate==='before'&&now<r.raceStart)return{e:null,wait:(r.raceStart-now)/1000,crossed:[],last:null,done:false,recent:null,pos:0,pred:null};
+const crossed=r.mats.filter(m=>m.t!=null);const last=crossed.at(-1);
+const done=r.pstate==='finished'||(!!last&&last===r.mats.at(-1));
+const pk=crossed.length>1?crossed.at(-2).km:0,pt=crossed.length>1?crossed.at(-2).t:0;
+const recent=last?(last.t-pt)/(last.km-pk):null;
+const nextKm=r.mats.find(m=>m.t==null)?.km??r.km;
+const dnf=/did_not|disq/.test(r.pstate);
+const pos=done?r.km:dnf?(last?.km||0):last?Math.min(last.km+Math.max(0,e-last.t)/recent,nextKm-.05):Math.min(Math.max(0,e)/330,nextKm-.05);
+const pred=done?last?.t:last?last.t+(r.km-last.km)*recent:null;
+return{e:done?last?.t:e,crossed,last,done,dnf,recent,pos,pred}}
+async function refresh(){
+const out=[];for(const f of follows){try{out.push(await txLoad(f))}catch(err){console.warn(err)}}
+runners=out;cur=runners.find(r=>r.id===cur?.id)||runners[0]||null;lastFetch=Date.now();render()}
+/* ---------- board ---------- */
+function renderBoard(){
+const races=[...new Set(runners.map(r=>r.race))];
+$('fol').innerHTML=runners.length?races.map(rc=>{const rs=runners.filter(r=>r.race===rc);return `<div class="rg"><h3><span>${esc(rc)}</span><span>${rs.length} following</span></h3>${rs.map(r=>{const st=state(r);const lm=st.wait?`Starts in ${fmt(st.wait,1)}`:st.dnf?'Did not finish':st.done?`Finished${r.position?` · ${r.position}th overall`:''}`:st.last?`${esc(st.last.name)} at ${fmt(st.last.t,1)}`:'Started, first mat next';
+return `<div class="fr" role="button" tabindex="0" data-id="${esc(r.id)}" aria-current="${r===cur}" style="--c:${r.color}"><div class="who"><i>${esc(initials(r.name))}</i><div><b>${esc(r.name)}</b><span>Bib ${esc(r.bib)}</span></div></div><div class="pg"><div class="pr"><i style="width:${(st.pos/r.km*100).toFixed(1)}%"></i></div><span class="lm">${lm}</span></div><div class="pf">${st.done?'Final':'Predicted'}<b class="num">${fmt(st.pred,1)}</b></div><button class="x" type="button" data-rm="${esc(r.id)}" aria-label="Stop following ${esc(r.name)}">×</button></div>`}).join('')}</div>`}).join(''):'<p class="empty">Not following anyone yet. Search for a runner above.</p>';
+const ev=[];runners.forEach(r=>state(r).crossed.forEach((m,i,a)=>ev.push({r,m,prev:a[i-1],at:r.start+m.t*1000})));ev.sort((a,b)=>b.at-a.at);
+$('feed').innerHTML=ev.length?ev.slice(0,8).map(x=>`<li style="--c:${x.r.color}"><i></i><span><b>${esc(x.r.name)}</b> crossed ${esc(x.m.name)}<br><small>${new Date(x.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} your time · race clock ${fmt(x.m.t,1)}</small></span><b class="num">${pace((x.m.t-(x.prev?.t||0))/(x.m.km-(x.prev?.km||0)))}</b></li>`).join(''):'<li class="empty">No mats crossed yet. Beeps show here as they happen.</li>'}
+const others=()=>runners.filter(r=>r!==cur&&r.raceKey===cur.raceKey);
+/* ---------- mats strip ---------- */
+function placer(W,H,obst){const boxes=(obst||[]).slice();const hit=b=>b.x<0||b.x+b.w>W||b.y<0||b.y+b.h>H||boxes.some(o=>b.x<o.x+o.w&&o.x<b.x+b.w&&b.y<o.y+o.h&&o.y<b.y+b.h);
+return(text,spots,cls)=>{const w=String(text).length*7.8+6,h=16;for(const[x,y,a]of spots){const bx=a==='end'?x-w:a==='middle'?x-w/2:x;const b={x:bx,y:y-12,w,h};if(!hit(b)){boxes.push(b);return `<text${cls?` class="${cls}"`:''} x="${x}" y="${y}" text-anchor="${a||'start'}">${esc(text)}</text>`}}return''}}
+const dotBox=(x,y,r)=>({x:x-r,y:y-r,w:r*2,h:r*2});
+function drawStrip(){
+const s=$('cs'),W=s.clientWidth,H=s.clientHeight,r=cur,st=state(r);
+const L=16,R=W-24,y=H*0.5,x=km=>L+(R-L)*km/r.km,small=W<520,P=x(st.pos);
+const ot=others().map(o=>({o,X:x(state(o).pos)}));
+const place=placer(W,H,[dotBox(P,y,12),...ot.map(q=>dotBox(q.X,y,9))]);
+let labs=place(initials(r.name),[[P,y-28,'middle'],[P,y-46,'middle'],[P,y-64,'middle']],'rl');
+labs+=ot.map(q=>place(initials(q.o.name),[[q.X,y-28,'middle'],[q.X,y-46,'middle'],[q.X,y-64,'middle']],'rl')).join('');
+labs+=place('Start',[[L,y+42,'start']]);
+const order=r.mats.map((m,i)=>i).sort((i,j)=>((j===r.mats.length-1)-(i===r.mats.length-1))||((r.mats[j].name==='Half')-(r.mats[i].name==='Half'))||i-j);
+const ml={};order.forEach(i=>{const m=r.mats[i],X=x(m.km),fin=i===r.mats.length-1,t=small&&!fin&&m.name!=='Half'?String(Math.round(m.km)):m.name;ml[i]=place(t,[[X,y+42,fin?'end':'middle'],[X,y+62,fin?'end':'middle']])});
+const mats=r.mats.map((m,i)=>`<rect x="${x(m.km)-3}" y="${y-22}" width="6" height="44" rx="1" fill="${m.t!=null?'var(--ink)':'var(--bg)'}" stroke="var(--ink)" stroke-width="1.5"/>`+ml[i]).join('');
+s.innerHTML=`<line x1="${L}" y1="${y}" x2="${R}" y2="${y}" stroke="var(--line)" stroke-width="10" stroke-linecap="round"/><line x1="${L}" y1="${y}" x2="${P}" y2="${y}" stroke="${r.color}" stroke-opacity=".55" stroke-width="10" stroke-linecap="round"/>${mats}${ot.map(q=>`<circle cx="${q.X}" cy="${y}" r="8" fill="${q.o.color}" stroke="var(--bg)" stroke-width="2.5"/>`).join('')}${st.done||st.wait||st.dnf?'':`<circle cx="${P}" cy="${y}" r="16" fill="${r.color}" opacity=".25"><animate attributeName="r" values="12;22;12" dur="1.6s" repeatCount="indefinite"/></circle>`}<circle cx="${P}" cy="${y}" r="11" fill="${r.color}" stroke="var(--bg)" stroke-width="3"/>${labs}`}
+/* ---------- live street map (Leaflet + OpenStreetMap) ---------- */
+let map=null,mapKey=null,layers=null,mk={};
+function along(rt,km,full){const d=Math.max(0,Math.min(1,km/full))*rt.cum.at(-1);let i=rt.cum.findIndex(c=>c>=d);if(i<=0)return rt.pts[0];const f=(d-rt.cum[i-1])/((rt.cum[i]-rt.cum[i-1])||1),a=rt.pts[i-1],b=rt.pts[i];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+function drawMap(){
+const r=cur,rt=r.route;if(!window.L)return;
+if(!map){map=L.map('lmap',{zoomControl:true,attributionControl:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map)}
+map.invalidateSize();
+if(mapKey!==r.raceKey+r.id){if(layers)layers.remove();layers=L.layerGroup().addTo(map);mk={};mapKey=r.raceKey+r.id;
+L.polyline(rt.pts,{color:'#111216',opacity:.45,weight:6}).addTo(layers);
+mk.done=L.polyline([],{color:r.color,weight:6}).addTo(layers);
+r.mats.filter(m=>m.km<r.km).forEach(m=>{mk['m'+m.km]=L.circleMarker(along(rt,m.km,r.km),{radius:6,color:'#111216',weight:2,fillColor:'#fff',fillOpacity:1}).bindTooltip(m.name).addTo(layers)});
+L.marker(rt.pts[0],{icon:L.divIcon({className:'',html:'<div style="width:14px;height:14px;background:#111216;border-radius:3px"></div>',iconSize:[14,14]})}).bindTooltip('Start').addTo(layers);
+map.fitBounds(L.latLngBounds(rt.pts),{padding:[20,20]})}
+const st=state(r);const n=Math.max(1,rt.cum.findIndex(c=>c>=st.pos/r.km*rt.cum.at(-1)));
+mk.done.setLatLngs(rt.pts.slice(0,n).concat([along(rt,st.pos,r.km)]));
+r.mats.filter(m=>m.km<r.km).forEach(m=>mk['m'+m.km]?.setStyle({fillColor:m.t!=null?'#111216':'#fff'}));
+[r,...others()].forEach(o=>{const p=along(rt,state(o).pos,r.km);if(!mk[o.id]){mk[o.id]=L.circleMarker(p,{radius:o===r?10:8,color:'#fff',weight:3,fillColor:o.color,fillOpacity:1}).bindTooltip(initials(o.name),{permanent:true,direction:'right',offset:[10,0],className:'rt'}).addTo(layers)}else mk[o.id].setLatLng(p)})}
+function drawCourse(){
+if(!cur){$('cs').innerHTML='';return}
+const hasMap=!!cur.route,useMap=hasMap&&view==='map';
+$('course').classList.toggle('map',useMap);$('cs').style.display=useMap?'none':'';$('lmap').style.display=useMap?'block':'none';$('osm').classList.remove('on');
+$('view').children[1].disabled=!hasMap;
+const o=others();$('vtNote').textContent=(o.length?`Also on course: ${o.map(x=>x.name.split(' ')[0]).join(', ')}. `:'')+(hasMap?'Positions between mats are estimated from recent pace.':'This race has no course map published.');
+useMap?drawMap():drawStrip()}
+/* ---------- selected runner ---------- */
+function render(){
+renderBoard();
+$('hero').style.display=cur?'':'none';
+const ago=lastFetch?Math.round((Date.now()-lastFetch)/1000):null;
+$('upd').textContent=ago==null?'Connecting to live timing…':`Live chip timing from TRACX · updated ${ago<5?'just now':ago+'s ago'} · refreshes every 30s`;
+if(!cur)return;
+const r=cur,st=state(r);
+$('name').textContent=r.name;$('bibNo').textContent=r.bib;$('bibRace').textContent=r.short;
+$('race').textContent=`${r.race} · ${(+r.km).toFixed(1)} km`;
+const lv=$('live');lv.classList.toggle('done',!!st.done);lv.classList.toggle('wait',!!st.wait);
+$('liveTxt').textContent=st.wait?'Waiting to start':st.dnf?'Did not finish':st.done?'Finished':'Live';
+$('stats').innerHTML=[
+['big',st.done?'Finish time':'Predicted finish',fmt(st.pred,1)],
+['',st.wait?'Gun in':'Race clock',st.wait?fmt(st.wait,1):fmt(st.e,1)],
+['','Recent pace',st.recent?pace(st.recent):'–'],
+['','Distance',st.pos.toFixed(1)+' km'],
+['',st.done?'Overall place':'Next mat',st.done?(r.position??'–'):(r.mats.find(m=>m.t==null)?.name??'–')]
+].map(([c,l,v])=>`<div class="${c}"><span>${esc(l)}</span><b class="num">${esc(v)}</b></div>`).join('');
+$('splitH').textContent=`Mats crossed: ${r.name.split(' ')[0]}`;
+let pt=0,pk=0;const lastIdx=r.mats.indexOf(st.last);
+$('splits').innerHTML=r.mats.map((m,i)=>{const hit=m.t!=null;const sp=hit?m.t-pt:null,pp=hit?sp/(m.km-pk):null;if(hit){pt=m.t;pk=m.km}
+return `<tr class="${!hit?'next':i===lastIdx?'just':''}"><td>${esc(m.name)}</td><td>${hit?fmt(m.t,1):'–'}</td><td>${hit?fmt(sp):'–'}</td><td>${hit?pace(pp):'–'}</td></tr>`}).join('');
+pt=0;pk=0;const segs=st.crossed.map(m=>{const o={n:m.name,p:(m.t-pt)/(m.km-pk)};pt=m.t;pk=m.km;return o});
+const fast=Math.min(...segs.map(o=>o.p)),slow=Math.max(...segs.map(o=>o.p));
+$('pace').innerHTML=segs.length?segs.map((o,i)=>`<div class="row${i===segs.length-1?' last':''}"><span>${esc(o.n)}</span><div class="bar"><i style="width:${(40+60*(slow===fast?1:(slow-o.p)/(slow-fast))).toFixed(1)}%"></i></div><b>${fmt(o.p)}</b></div>`).join(''):'<p class="note">Waiting for the first mat.</p>';
+$('paceNote').textContent=segs.length>2?`Fastest section ${fmt(fast)}/km, slowest ${fmt(slow)}/km. Longer bar means quicker.`:'';
+drawCourse();checkBeeps()}
+let ac=null;
+function checkBeeps(){let any=false;runners.forEach(r=>{const n=state(r).crossed.length;if(seen[r.id]!=null&&n>seen[r.id]){any=true;if(r===cur){const b=$('bib');b.classList.remove('beep');void b.offsetWidth;b.classList.add('beep')}}seen[r.id]=n});if(any&&soundOn){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=1850;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.18);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.2)}catch(e){}}}
+/* ---------- events ---------- */
+$('fol').addEventListener('click',e=>{const rm=e.target.closest('[data-rm]');if(rm){const r=runners.find(x=>x.id===rm.dataset.rm);follows=follows.filter(f=>'tx-'+f.pid!==rm.dataset.rm);save();runners=runners.filter(x=>x!==r);if(cur===r)cur=runners[0]||null;render();return}
+const row=e.target.closest('.fr');if(!row)return;cur=runners.find(r=>r.id===row.dataset.id)||cur;render()});
+$('fol').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('fr')){e.preventDefault();e.target.click()}});
+$('view').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;view=b.dataset.v;[...$('view').children].forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
+$('sound').addEventListener('click',()=>{soundOn=!soundOn;$('sound').setAttribute('aria-pressed',soundOn)});
+$('refresh').addEventListener('click',refresh);
+async function follow(h){if(follows.some(f=>f.pid===h.pid)){say(`Already following ${h.name}.`);return}
+follows.push({eid:h.eid,rid:h.rid,pid:h.pid,color:COLORS[follows.length%COLORS.length]});save();say(`Now following ${h.name}.`);$('find').reset();await refresh();cur=runners.find(r=>r.id==='tx-'+h.pid)||cur;render()}
+let lastHits=[];
+$('msg').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)follow(lastHits[+b.dataset.pick])});
+$('find').addEventListener('submit',async e=>{e.preventDefault();
+let q=$('qName').value.trim(),bib=$('qBib').value.trim();const race=$('qRace').value.trim();
+if(/^\d+$/.test(q)&&!bib){bib=q;q=''}
+if(!q&&!bib){say('Add a name or a bib number.');return}
+if(!race){say('Add the race name too, e.g. Valencia.');return}
+say('Searching live timing…');
+try{const hits=await txFind(q,bib,race);lastHits=hits;
+if(!hits.length){say('No runner found in that race on TRACX. Check the spelling, or the race may use a timing platform BEEP does not read yet.');return}
+if(hits.length===1){follow(hits[0]);return}
+say(`Which one? ${hits.slice(0,6).map((h,i)=>`<button type="button" class="chip" data-pick="${i}" style="margin:4px 4px 0 0;border:1px solid currentColor;border-radius:99px;background:none;padding:6px 12px">${esc(h.name)} · bib ${esc(h.bib)}</button>`).join('')}`,true)}
+catch(err){say('Could not reach live timing ('+err.message+').')}});
+const ro=new ResizeObserver(()=>{if(cur)drawCourse()});ro.observe($('course'));
+refresh();setInterval(refresh,30000);setInterval(render,1000);
+}
+</script>
+</body>
+</html>
